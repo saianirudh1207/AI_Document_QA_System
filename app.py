@@ -9,7 +9,7 @@ from question_processor import process_question
 
 
 # =========================================================
-# PAGE CONFIGURATION
+# 1. PAGE CONFIGURATION
 # =========================================================
 
 st.set_page_config(
@@ -21,12 +21,14 @@ st.set_page_config(
 
 
 # =========================================================
-# PROJECT PATHS
+# 2. PROJECT PATHS
 # =========================================================
 
 BASE_DIR = Path(__file__).resolve().parent
 
-DOCUMENT_PATH = BASE_DIR / "documents" / "msruas-examination-regulations.pdf"
+DOCUMENT_PATH = (
+    BASE_DIR / "documents" / "msruas-examination-regulations.pdf"
+)
 
 EXTRACTED_DATA_PATH = (
     BASE_DIR / "knowledge_base" / "extracted_data.json"
@@ -38,7 +40,7 @@ KNOWLEDGE_BASE_PATH = (
 
 
 # =========================================================
-# PROFESSIONAL ENTERPRISE CSS
+# 3. PROFESSIONAL ENTERPRISE DESIGN
 # =========================================================
 
 st.markdown("""
@@ -54,7 +56,7 @@ st.markdown("""
 }
 
 [data-testid="stSidebar"] * {
-    color: #ffffff;
+    color: white;
 }
 
 .main-heading {
@@ -68,14 +70,6 @@ st.markdown("""
     font-size: 15px;
     color: #64748b;
     margin-bottom: 25px;
-}
-
-.section-heading {
-    font-size: 21px;
-    font-weight: 700;
-    color: #17212b;
-    margin-top: 15px;
-    margin-bottom: 12px;
 }
 
 div.stButton > button {
@@ -109,13 +103,14 @@ div[data-testid="stExpander"] {
 
 
 # =========================================================
-# JSON LOADING FUNCTIONS
+# 4. LOAD JSON FILES
 # =========================================================
 
 @st.cache_data
 def load_json(file_path):
 
     try:
+
         if not file_path.exists():
             return {}
 
@@ -128,10 +123,7 @@ def load_json(file_path):
 
 def count_items(data):
 
-    if isinstance(data, list):
-        return len(data)
-
-    if isinstance(data, dict):
+    if isinstance(data, (list, dict)):
         return len(data)
 
     return 0
@@ -145,7 +137,9 @@ def collect_text(data, path=""):
 
         for key, value in data.items():
 
-            new_path = f"{path} / {key}" if path else str(key)
+            new_path = (
+                f"{path} / {key}" if path else str(key)
+            )
 
             items.extend(collect_text(value, new_path))
 
@@ -168,7 +162,7 @@ def collect_text(data, path=""):
 
 
 # =========================================================
-# QUESTION PROCESSING
+# 5. QUESTION PROCESSING
 # =========================================================
 
 def get_question_results(question):
@@ -178,53 +172,122 @@ def get_question_results(question):
         results = process_question(question)
 
         if not results:
-            return None, "No relevant information found.", "Not available"
+
+            return (
+                None,
+                "No relevant information found.",
+                "Not available"
+            )
 
         if isinstance(results, dict):
             results = [results]
 
         if not isinstance(results, list):
-            return None, "Unexpected response format.", "Not available"
+
+            return (
+                None,
+                "Unexpected response format.",
+                "Not available"
+            )
 
         first_result = results[0]
 
-        if not isinstance(first_result, dict):
-            return None, "Unexpected response format.", "Not available"
+        if isinstance(first_result, str):
 
-        answer = first_result.get(
-            "answer",
-            "No answer available."
+            return (
+                results,
+                first_result,
+                "Not available"
+            )
+
+        if not isinstance(first_result, dict):
+
+            return (
+                None,
+                "Unexpected response format.",
+                "Not available"
+            )
+
+        answer = (
+            first_result.get("answer")
+            or first_result.get("content")
+            or first_result.get("text")
+            or first_result.get("information")
+            or "No answer available."
         )
 
-        source_page = first_result.get(
-            "page",
-            "Not available"
+        source_page = (
+            first_result.get("page")
+            or first_result.get("page_number")
+            or first_result.get("source_page")
+            or "Not available"
         )
 
         return results, str(answer), source_page
 
     except Exception as error:
 
-        return None, f"Error processing question: {error}", "Not available"
+        return (
+            None,
+            f"Error processing question: {error}",
+            "Not available"
+        )
 
 
 # =========================================================
-# LOAD PROJECT DATA
+# 6. LOAD PROJECT DATA
 # =========================================================
 
 extracted_data = load_json(EXTRACTED_DATA_PATH)
+
 knowledge_base = load_json(KNOWLEDGE_BASE_PATH)
 
 
 # =========================================================
-# SIDEBAR NAVIGATION
+# 7. SESSION STATE
+# =========================================================
+
+if "test_history" not in st.session_state:
+    st.session_state.test_history = []
+
+if "main_question" not in st.session_state:
+    st.session_state.main_question = ""
+
+
+# =========================================================
+# 8. SAMPLE QUESTION CALLBACK
+# =========================================================
+
+def load_sample_question():
+
+    selected = st.session_state.sample_question
+
+    if selected != "Select a question":
+
+        st.session_state.main_question = selected
+
+
+SAMPLE_QUESTIONS = [
+    "Select a question",
+    "What are the eligibility criteria for university examinations?",
+    "What is an Admission Ticket?",
+    "How can students download their Admission Ticket?",
+    "What should students produce in the examination room?",
+    "How do supplementary examination candidates register?"
+]
+
+
+# =========================================================
+# 9. SIDEBAR NAVIGATION
 # =========================================================
 
 with st.sidebar:
 
     st.markdown("# 🧠 DocuMind AI")
 
-    st.caption("AI-Based Document Question Answering System")
+    st.caption(
+        "AI-Based Document Question Answering System"
+    )
 
     st.divider()
 
@@ -235,8 +298,7 @@ with st.sidebar:
             "Knowledge Base",
             "System Evaluation",
             "Document Details"
-        ],
-        label_visibility="visible"
+        ]
     )
 
     st.divider()
@@ -252,6 +314,11 @@ with st.sidebar:
         st.success("Extracted Data Available")
     else:
         st.warning("Extracted Data Not Found")
+
+    if knowledge_base:
+        st.success("Knowledge Base Available")
+    else:
+        st.warning("Knowledge Base Not Found")
 
     st.divider()
 
@@ -271,7 +338,7 @@ if page == "Question Answering":
 
     st.markdown(
         '<div class="sub-heading">'
-        'Ask questions and retrieve answers from the uploaded '
+        'Ask questions and retrieve answers from the '
         'MSRUAS Examination Regulations-2023 document.'
         '</div>',
         unsafe_allow_html=True
@@ -279,34 +346,23 @@ if page == "Question Answering":
 
     st.markdown("### Ask Your Question")
 
+    # IMPORTANT:
+    # The selectbox callback is declared before the text area.
+    # This allows the callback to update main_question safely.
+
+    st.selectbox(
+        "Choose a sample question",
+        SAMPLE_QUESTIONS,
+        key="sample_question",
+        on_change=load_sample_question
+    )
+
     question = st.text_area(
         "Enter your question",
-        placeholder="Example: What are the eligibility criteria for university examinations?",
+        placeholder="Example: What are the eligibility criteria?",
         height=110,
         key="main_question"
     )
-
-    st.markdown("**Suggested Questions**")
-
-    sample_questions = [
-        "What are the eligibility criteria for university examinations?",
-        "What is an Admission Ticket?",
-        "How can students download their Admission Ticket?",
-        "What should students produce in the examination room?",
-        "How do supplementary examination candidates register?"
-    ]
-
-    selected_question = st.selectbox(
-        "Choose a sample question",
-        ["Select a question"] + sample_questions
-    )
-
-    if st.button("Use Selected Question"):
-
-        if selected_question != "Select a question":
-
-            st.session_state.main_question = selected_question
-            st.rerun()
 
     if st.button("Get Answer", type="primary"):
 
@@ -318,8 +374,8 @@ if page == "Question Answering":
 
             with st.spinner("Searching the knowledge base..."):
 
-                results, answer, source_page = get_question_results(
-                    question.strip()
+                results, answer, source_page = (
+                    get_question_results(question.strip())
                 )
 
             st.divider()
@@ -332,25 +388,38 @@ if page == "Question Answering":
 
                 st.markdown(answer)
 
-                st.info(f"Source PDF Page: {source_page}")
+                st.info(
+                    f"Source PDF Page: {source_page}"
+                )
 
                 with st.expander("View Retrieval Details"):
 
                     for index, item in enumerate(results):
 
                         st.markdown(
-                            f"**Result {index + 1}: "
-                            f"{item.get('topic', 'Information')}**"
+                            f"**Result {index + 1}**"
                         )
 
-                        st.write(
-                            item.get("answer", "No answer available.")
-                        )
+                        if isinstance(item, dict):
 
-                        st.write(
-                            "Source Page:",
-                            item.get("page", "Not available")
-                        )
+                            st.write(
+                                item.get(
+                                    "answer",
+                                    item.get("content", item.get("text", ""))
+                                )
+                            )
+
+                            st.write(
+                                "Source Page:",
+                                item.get(
+                                    "page",
+                                    item.get("page_number", "Not available")
+                                )
+                            )
+
+                        else:
+
+                            st.write(item)
 
                         st.divider()
 
@@ -376,8 +445,6 @@ elif page == "Knowledge Base":
         '</div>',
         unsafe_allow_html=True
     )
-
-    # Knowledge base metrics
 
     col1, col2, col3 = st.columns(3)
 
@@ -420,8 +487,8 @@ elif page == "Knowledge Base":
 
         filtered_items = knowledge_items
 
-    st.markdown(
-        f"**Displaying {len(filtered_items)} knowledge entries**"
+    st.write(
+        f"Displaying {len(filtered_items)} knowledge entries"
     )
 
     if filtered_items:
@@ -439,8 +506,6 @@ elif page == "Knowledge Base":
         st.info("No matching knowledge entries found.")
 
     st.divider()
-
-    st.markdown("### Raw Knowledge Base")
 
     with st.expander("View Knowledge Base JSON"):
 
@@ -475,17 +540,10 @@ elif page == "System Evaluation":
 
     st.markdown(
         '<div class="sub-heading">'
-        'Execute test cases and monitor the actual performance '
-        'of the question-answering system.'
+        'Execute test cases and monitor actual system performance.'
         '</div>',
         unsafe_allow_html=True
     )
-
-    # Initialize actual test history
-
-    if "test_history" not in st.session_state:
-
-        st.session_state.test_history = []
 
     st.markdown("### Execute a Test Case")
 
@@ -520,6 +578,7 @@ elif page == "System Evaluation":
     if reset_tests:
 
         st.session_state.test_history = []
+
         st.rerun()
 
     if run_test:
@@ -536,8 +595,8 @@ elif page == "System Evaluation":
 
             with st.spinner("Executing test..."):
 
-                results, answer, source_page = get_question_results(
-                    test_question.strip()
+                results, answer, source_page = (
+                    get_question_results(test_question.strip())
                 )
 
             keywords = [
@@ -588,11 +647,15 @@ elif page == "System Evaluation":
 
             if passed:
 
-                st.success("PASS - All expected keywords were found.")
+                st.success(
+                    "PASS - All expected keywords were found."
+                )
 
             else:
 
-                st.error("FAIL - One or more expected keywords were missing.")
+                st.error(
+                    "FAIL - One or more expected keywords were missing."
+                )
 
             st.write("**Retrieved Answer:**")
             st.write(answer)
@@ -609,7 +672,9 @@ elif page == "System Evaluation":
 
             st.write("**Source PDF Page:**", source_page)
 
-    # Actual evaluation summary
+    # -----------------------------------------------------
+    # DYNAMIC EVALUATION SUMMARY
+    # -----------------------------------------------------
 
     st.divider()
 
@@ -640,18 +705,23 @@ elif page == "System Evaluation":
 
     col3.metric("Failed Tests", failed_tests)
 
-    col4.metric("Pass Percentage", f"{pass_rate:.2f}%")
+    col4.metric(
+        "Pass Percentage",
+        f"{pass_rate:.2f}%"
+    )
 
     st.progress(
         pass_rate / 100 if total_tests > 0 else 0
     )
 
     st.caption(
-        "The summary is calculated from the test cases actually "
-        "executed during the current Streamlit session."
+        "Counts are based on test cases actually executed "
+        "during the current Streamlit session."
     )
 
-    # Test history
+    # -----------------------------------------------------
+    # TEST HISTORY
+    # -----------------------------------------------------
 
     st.divider()
 
@@ -685,28 +755,45 @@ elif page == "System Evaluation":
                     f"### Test {test['Test ID']} - {test['Status']}"
                 )
 
-                st.write("**Question:**", test["Question"])
+                st.write(
+                    "**Question:**",
+                    test["Question"]
+                )
 
-                st.write("**Expected Keywords:**",
-                         test["Expected Keywords"])
+                st.write(
+                    "**Expected Keywords:**",
+                    test["Expected Keywords"]
+                )
 
-                st.write("**Answer:**", test["Answer"])
+                st.write(
+                    "**Matched Keywords:**",
+                    test["Matched Keywords"]
+                )
 
-                st.write("**Source Page:**", test["Source Page"])
+                st.write(
+                    "**Missing Keywords:**",
+                    test["Missing Keywords"]
+                )
+
+                st.write(
+                    "**Answer:**",
+                    test["Answer"]
+                )
+
+                st.write(
+                    "**Source Page:**",
+                    test["Source Page"]
+                )
 
                 st.divider()
 
-        # Download results
-
-        report_json = json.dumps(
-            history,
-            indent=4,
-            ensure_ascii=False
-        )
-
         st.download_button(
             "Download Evaluation Results",
-            data=report_json,
+            data=json.dumps(
+                history,
+                indent=4,
+                ensure_ascii=False
+            ),
             file_name="evaluation_results.json",
             mime="application/json"
         )
@@ -714,7 +801,7 @@ elif page == "System Evaluation":
     else:
 
         st.info(
-            "No tests executed yet. Enter a question above "
+            "No tests executed yet. Enter a test question "
             "and click Run Test."
         )
 
@@ -751,11 +838,11 @@ elif page == "Document Details":
         st.write("**Document Location:**")
         st.code(str(DOCUMENT_PATH))
 
-        st.write("**Document Size:**")
+        size_mb = (
+            DOCUMENT_PATH.stat().st_size / (1024 * 1024)
+        )
 
-        size_mb = DOCUMENT_PATH.stat().st_size / (1024 * 1024)
-
-        st.write(f"{size_mb:.2f} MB")
+        st.write(f"**Document Size:** {size_mb:.2f} MB")
 
         with open(DOCUMENT_PATH, "rb") as pdf_file:
 
@@ -769,7 +856,7 @@ elif page == "Document Details":
     else:
 
         st.error(
-            "Source PDF not found. Check the documents folder."
+            "Source PDF not found. Check your documents folder."
         )
 
     st.divider()
@@ -782,7 +869,9 @@ elif page == "Document Details":
         "**Project Title:** AI-Based Document Question Answering System"
     )
 
-    st.write("**Source Document:** MSRUAS Examination Regulations-2023")
+    st.write(
+        "**Source Document:** MSRUAS Examination Regulations-2023"
+    )
 
     st.write("**Programming Language:** Python")
 
@@ -815,4 +904,4 @@ elif page == "Document Details":
 
     st.divider()
 
-    st.caption("DocuMind AI - Academic Project")
+    st.caption("DocuMind AI | Academic Project")
