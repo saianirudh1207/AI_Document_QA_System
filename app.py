@@ -1,15 +1,16 @@
 
 import json
-import html
-import streamlit as st
 from pathlib import Path
+
+import streamlit as st
+import pandas as pd
 
 from question_processor import process_question
 
 
-# =====================================================
+# =========================================================
 # PAGE CONFIGURATION
-# =====================================================
+# =========================================================
 
 st.set_page_config(
     page_title="DocuMind AI",
@@ -18,178 +19,106 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-BASE_DIR = Path(__file__).parent
-KB_FILE = BASE_DIR / "knowledge_base" / "knowledge_base.json"
-EXTRACTED_FILE = BASE_DIR / "knowledge_base" / "extracted_data.json"
+
+# =========================================================
+# PROJECT PATHS
+# =========================================================
+
+BASE_DIR = Path(__file__).resolve().parent
+
+DOCUMENT_PATH = BASE_DIR / "documents" / "msruas-examination-regulations.pdf"
+
+EXTRACTED_DATA_PATH = (
+    BASE_DIR / "knowledge_base" / "extracted_data.json"
+)
+
+KNOWLEDGE_BASE_PATH = (
+    BASE_DIR / "knowledge_base" / "knowledge_base.json"
+)
 
 
-# =====================================================
-# PROFESSIONAL ENTERPRISE THEME
-# =====================================================
+# =========================================================
+# PROFESSIONAL ENTERPRISE CSS
+# =========================================================
 
 st.markdown("""
 <style>
 
 .stApp {
-    background: #F4F6F8;
-    color: #1F2937;
-    font-family: Arial, sans-serif;
+    background-color: #f5f7fa;
+    color: #1f2937;
 }
 
-/* Sidebar */
-
 [data-testid="stSidebar"] {
-    background: #202A35;
-    border-right: 1px solid #344252;
+    background-color: #17212b;
 }
 
 [data-testid="stSidebar"] * {
-    color: #F8FAFC;
-}
-
-[data-testid="stSidebar"] [data-testid="stRadio"] label {
-    padding: 8px 5px;
-}
-
-/* Main content */
-
-.block-container {
-    padding-top: 2rem;
-    padding-bottom: 2rem;
-    max-width: 1400px;
+    color: #ffffff;
 }
 
 .main-heading {
-    color: #17212B;
     font-size: 32px;
     font-weight: 750;
-    margin-bottom: 4px;
+    color: #17212b;
+    margin-bottom: 5px;
 }
 
 .sub-heading {
-    color: #718096;
     font-size: 15px;
+    color: #64748b;
     margin-bottom: 25px;
 }
 
 .section-heading {
-    color: #263445;
     font-size: 21px;
     font-weight: 700;
-    margin-top: 18px;
+    color: #17212b;
+    margin-top: 15px;
     margin-bottom: 12px;
 }
 
-/* Cards */
+div.stButton > button {
+    background-color: #087f5b;
+    color: white;
+    border: none;
+    border-radius: 7px;
+    padding: 10px 18px;
+    font-weight: 600;
+}
+
+div.stButton > button:hover {
+    background-color: #066b4d;
+    color: white;
+}
 
 div[data-testid="stMetric"] {
-    background: #FFFFFF;
-    border: 1px solid #E1E7ED;
-    border-radius: 12px;
+    background-color: white;
     padding: 18px;
-    box-shadow: 0 2px 7px rgba(15, 23, 42, 0.04);
-}
-
-div[data-testid="stMetricLabel"] {
-    color: #718096;
-}
-
-div[data-testid="stMetricValue"] {
-    color: #17212B;
-    font-weight: 750;
-}
-
-/* Answer card */
-
-.answer-card {
-    background: #FFFFFF;
-    border: 1px solid #DCE5E0;
-    border-left: 5px solid #138A5B;
-    border-radius: 12px;
-    padding: 24px;
-    color: #263445;
-    line-height: 1.8;
-    margin-top: 12px;
-}
-
-/* Inputs */
-
-.stTextInput input,
-.stTextArea textarea {
-    background: #FFFFFF;
-    color: #1F2937;
-    border: 1px solid #D7DEE6;
-    border-radius: 9px;
-}
-
-div[data-baseweb="select"] > div {
-    background: #FFFFFF;
-    border-color: #D7DEE6;
-}
-
-/* Buttons */
-
-.stButton > button {
-    background: #138A5B;
-    color: #FFFFFF;
-    border: none;
-    border-radius: 8px;
-    font-weight: 600;
-    min-height: 42px;
-}
-
-.stButton > button:hover {
-    background: #0F704A;
-    color: #FFFFFF;
-    border: none;
-}
-
-/* Download button */
-
-.stDownloadButton > button {
-    background: #263445;
-    color: white;
-    border-radius: 8px;
-    border: none;
-}
-
-/* Tables */
-
-[data-testid="stDataFrame"] {
-    background: #FFFFFF;
     border-radius: 10px;
+    border: 1px solid #e5e7eb;
 }
 
-/* Dividers */
-
-hr {
-    border-color: #E0E6EC;
-}
-
-/* Footer */
-
-.footer {
-    text-align: center;
-    color: #84909D;
-    font-size: 13px;
-    padding: 20px;
+div[data-testid="stExpander"] {
+    background-color: white;
+    border-radius: 8px;
 }
 
 </style>
 """, unsafe_allow_html=True)
 
 
-# =====================================================
-# LOAD JSON FILES
-# =====================================================
+# =========================================================
+# JSON LOADING FUNCTIONS
+# =========================================================
 
 @st.cache_data
-def load_json_file(file_path):
-
-    if not file_path.exists():
-        return {}
+def load_json(file_path):
 
     try:
+        if not file_path.exists():
+            return {}
+
         with open(file_path, "r", encoding="utf-8") as file:
             return json.load(file)
 
@@ -197,44 +126,50 @@ def load_json_file(file_path):
         return {}
 
 
-# =====================================================
-# KNOWLEDGE BASE FUNCTIONS
-# =====================================================
+def count_items(data):
 
-def flatten_knowledge(data, category="General"):
+    if isinstance(data, list):
+        return len(data)
 
-    rows = []
+    if isinstance(data, dict):
+        return len(data)
+
+    return 0
+
+
+def collect_text(data, path=""):
+
+    items = []
 
     if isinstance(data, dict):
 
         for key, value in data.items():
-            rows.extend(
-                flatten_knowledge(value, str(key))
-            )
+
+            new_path = f"{path} / {key}" if path else str(key)
+
+            items.extend(collect_text(value, new_path))
 
     elif isinstance(data, list):
 
-        for item in data:
-            rows.extend(
-                flatten_knowledge(item, category)
-            )
+        for index, value in enumerate(data):
+
+            new_path = f"{path} / Item {index + 1}"
+
+            items.extend(collect_text(value, new_path))
 
     else:
 
-        if data is not None and str(data).strip():
+        items.append({
+            "Category": path,
+            "Knowledge": str(data)
+        })
 
-            rows.append({
-                "Category": category,
-                "Knowledge": str(data),
-                "Source Page": "Not specified"
-            })
-
-    return rows
+    return items
 
 
-# =====================================================
+# =========================================================
 # QUESTION PROCESSING
-# =====================================================
+# =========================================================
 
 def get_question_results(question):
 
@@ -245,97 +180,87 @@ def get_question_results(question):
         if not results:
             return None, "No relevant information found.", "Not available"
 
-        result = results[0] if isinstance(results, list) else results
+        if isinstance(results, dict):
+            results = [results]
 
-        if isinstance(result, dict):
+        if not isinstance(results, list):
+            return None, "Unexpected response format.", "Not available"
 
-            answer = (
-                result.get("answer")
-                or result.get("content")
-                or result.get("text")
-                or str(result)
-            )
+        first_result = results[0]
 
-            page = (
-                result.get("page_number")
-                or result.get("source_page")
-                or result.get("page")
-                or "Not available"
-            )
+        if not isinstance(first_result, dict):
+            return None, "Unexpected response format.", "Not available"
 
-        else:
+        answer = first_result.get(
+            "answer",
+            "No answer available."
+        )
 
-            answer = str(result)
-            page = "Not available"
+        source_page = first_result.get(
+            "page",
+            "Not available"
+        )
 
-        return result, answer, page
+        return results, str(answer), source_page
 
     except Exception as error:
 
-        return None, f"An error occurred: {error}", "Not available"
+        return None, f"Error processing question: {error}", "Not available"
 
 
-# =====================================================
-# SIDEBAR
-# =====================================================
+# =========================================================
+# LOAD PROJECT DATA
+# =========================================================
+
+extracted_data = load_json(EXTRACTED_DATA_PATH)
+knowledge_base = load_json(KNOWLEDGE_BASE_PATH)
+
+
+# =========================================================
+# SIDEBAR NAVIGATION
+# =========================================================
 
 with st.sidebar:
 
-    st.markdown("""
-    <div style="padding:12px 5px 18px 5px;">
-        <div style="font-size:30px;font-weight:800;color:#FFFFFF;">
-            🧠 DocuMind AI
-        </div>
-        <div style="font-size:12px;color:#AAB7C4;">
-            Intelligent Document Assistant
-        </div>
-    </div>
-    """, unsafe_allow_html=True)
+    st.markdown("# 🧠 DocuMind AI")
+
+    st.caption("AI-Based Document Question Answering System")
 
     st.divider()
 
-    st.markdown(
-        "<p style='color:#94A3B8;font-size:11px;font-weight:bold;'>WORKSPACE</p>",
-        unsafe_allow_html=True
-    )
-
     page = st.radio(
-        "Navigation",
+        "MAIN MENU",
         [
             "Question Answering",
             "Knowledge Base",
             "System Evaluation",
             "Document Details"
         ],
-        label_visibility="collapsed"
+        label_visibility="visible"
     )
 
     st.divider()
 
-    st.markdown(
-        "<p style='color:#94A3B8;font-size:11px;font-weight:bold;'>CURRENT DOCUMENT</p>",
-        unsafe_allow_html=True
-    )
+    st.markdown("### System Status")
 
-    st.markdown("📄 **MSRUAS Examination Regulations-2023**")
+    if DOCUMENT_PATH.exists():
+        st.success("Document Loaded")
+    else:
+        st.warning("Document Not Found")
 
-    st.markdown("""
-    <div style="
-        background:#2C3947;
-        padding:12px;
-        border-radius:8px;
-        margin-top:20px;
-        font-size:12px;
-        color:#C8D2DC;">
-        <b>System Status</b><br>
-        <span style="color:#4ADE80;">●</span> Application Interface Ready
-    </div>
-    """, unsafe_allow_html=True)
+    if extracted_data:
+        st.success("Extracted Data Available")
+    else:
+        st.warning("Extracted Data Not Found")
+
+    st.divider()
+
+    st.caption("DocuMind AI | Academic Project")
 
 
-# =====================================================
+# =========================================================
 # PAGE 1: QUESTION ANSWERING
-# =====================================================
+# =========================================================
 
 if page == "Question Answering":
 
@@ -345,62 +270,45 @@ if page == "Question Answering":
     )
 
     st.markdown(
-        '<div class="sub-heading">Ask questions and retrieve information from your document.</div>',
+        '<div class="sub-heading">'
+        'Ask questions and retrieve answers from the uploaded '
+        'MSRUAS Examination Regulations-2023 document.'
+        '</div>',
         unsafe_allow_html=True
     )
 
-    col1, col2 = st.columns([3, 1])
-
-    with col1:
-        st.markdown("### Ask your document")
-
-    with col2:
-        st.markdown(
-            "<div style='text-align:right;color:#138A5B;font-size:13px;'>"
-            "● Document selected</div>",
-            unsafe_allow_html=True
-        )
-
-    sample_questions = [
-        "Select a sample question",
-        "What are the eligibility criteria for University Examination?",
-        "What is an Admission Ticket?",
-        "How can students download their Admission Ticket?",
-        "What should students bring to the examination room?",
-        "How can supplementary examination candidates register?"
-    ]
-
-    selected_question = st.selectbox(
-        "Sample questions",
-        sample_questions
-    )
+    st.markdown("### Ask Your Question")
 
     question = st.text_area(
         "Enter your question",
-        value="" if selected_question == "Select a sample question"
-        else selected_question,
-        placeholder="Ask anything about the examination regulations...",
-        height=110
+        placeholder="Example: What are the eligibility criteria for university examinations?",
+        height=110,
+        key="main_question"
     )
 
-    col1, col2 = st.columns([1, 5])
+    st.markdown("**Suggested Questions**")
 
-    with col1:
-        ask_button = st.button(
-            "Search Answer",
-            use_container_width=True
-        )
+    sample_questions = [
+        "What are the eligibility criteria for university examinations?",
+        "What is an Admission Ticket?",
+        "How can students download their Admission Ticket?",
+        "What should students produce in the examination room?",
+        "How do supplementary examination candidates register?"
+    ]
 
-    with col2:
-        clear_button = st.button(
-            "Clear",
-            use_container_width=True
-        )
+    selected_question = st.selectbox(
+        "Choose a sample question",
+        ["Select a question"] + sample_questions
+    )
 
-    if clear_button:
-        st.rerun()
+    if st.button("Use Selected Question"):
 
-    if ask_button:
+        if selected_question != "Select a question":
+
+            st.session_state.main_question = selected_question
+            st.rerun()
+
+    if st.button("Get Answer", type="primary"):
 
         if not question.strip():
 
@@ -408,138 +316,123 @@ if page == "Question Answering":
 
         else:
 
-            with st.spinner("Searching document information..."):
+            with st.spinner("Searching the knowledge base..."):
 
-                result, answer, page_number = get_question_results(
+                results, answer, source_page = get_question_results(
                     question.strip()
                 )
 
-            st.markdown(
-                '<div class="section-heading">Retrieved Answer</div>',
-                unsafe_allow_html=True
-            )
+            st.divider()
 
-            st.markdown(
-                f'<div class="answer-card">{html.escape(str(answer))}</div>',
-                unsafe_allow_html=True
-            )
+            st.markdown("### Retrieved Answer")
 
-            st.write("")
+            if results:
 
-            c1, c2 = st.columns(2)
+                st.success("Relevant information found.")
 
-            c1.metric(
-                "Source PDF Page",
-                str(page_number)
-            )
+                st.markdown(answer)
 
-            c2.metric(
-                "Retrieval Status",
-                "Answer Found" if result else "No Result"
-            )
+                st.info(f"Source PDF Page: {source_page}")
 
-            if result:
+                with st.expander("View Retrieval Details"):
 
-                with st.expander("View Retrieved Information"):
+                    for index, item in enumerate(results):
 
-                    if isinstance(result, (dict, list)):
-                        st.json(result)
-                    else:
-                        st.write(result)
+                        st.markdown(
+                            f"**Result {index + 1}: "
+                            f"{item.get('topic', 'Information')}**"
+                        )
+
+                        st.write(
+                            item.get("answer", "No answer available.")
+                        )
+
+                        st.write(
+                            "Source Page:",
+                            item.get("page", "Not available")
+                        )
+
+                        st.divider()
+
+            else:
+
+                st.warning(answer)
 
 
-# =====================================================
+# =========================================================
 # PAGE 2: KNOWLEDGE BASE
-# =====================================================
+# =========================================================
 
 elif page == "Knowledge Base":
 
     st.markdown(
-        '<div class="main-heading">Knowledge Base</div>',
+        '<div class="main-heading">Knowledge Base Explorer</div>',
         unsafe_allow_html=True
     )
 
     st.markdown(
-        '<div class="sub-heading">Explore and manage the extracted document information.</div>',
+        '<div class="sub-heading">'
+        'Explore extracted document information and stored knowledge.'
+        '</div>',
         unsafe_allow_html=True
     )
 
-    kb_data = load_json_file(KB_FILE)
-    extracted_data = load_json_file(EXTRACTED_FILE)
+    # Knowledge base metrics
 
-    rows = flatten_knowledge(kb_data)
+    col1, col2, col3 = st.columns(3)
 
-    page_count = (
-        len(extracted_data)
-        if isinstance(extracted_data, list)
-        else 0
+    col1.metric(
+        "Knowledge Base Entries",
+        count_items(knowledge_base)
     )
 
-    categories = sorted(
-        set(row["Category"] for row in rows)
+    col2.metric(
+        "Extracted Pages",
+        count_items(extracted_data)
     )
 
-    st.markdown(
-        '<div class="section-heading">Knowledge Overview</div>',
-        unsafe_allow_html=True
+    col3.metric(
+        "Document Status",
+        "Available" if DOCUMENT_PATH.exists() else "Missing"
     )
-
-    c1, c2, c3, c4 = st.columns(4)
-
-    c1.metric("Categories", len(categories))
-    c2.metric("Knowledge Entries", len(rows))
-    c3.metric("Extracted Pages", page_count)
-    c4.metric("Storage Format", "JSON")
 
     st.divider()
 
-    st.markdown(
-        '<div class="section-heading">Search Knowledge</div>',
-        unsafe_allow_html=True
+    st.markdown("### Search Knowledge")
+
+    search_text = st.text_input(
+        "Search for information",
+        placeholder="Enter a keyword..."
     )
 
-    search = st.text_input(
-        "Search",
-        placeholder="Search attendance, examination, admission ticket..."
-    )
+    knowledge_items = collect_text(knowledge_base)
 
-    selected_category = st.selectbox(
-        "Category",
-        ["All Categories"] + categories
-    )
+    if search_text:
 
-    filtered_rows = rows.copy()
-
-    if selected_category != "All Categories":
-
-        filtered_rows = [
-            row for row in filtered_rows
-            if row["Category"] == selected_category
+        filtered_items = [
+            item for item in knowledge_items
+            if search_text.lower() in (
+                item["Category"] + " " + item["Knowledge"]
+            ).lower()
         ]
 
-    if search:
+    else:
 
-        filtered_rows = [
-            row for row in filtered_rows
-            if search.lower() in row["Knowledge"].lower()
-            or search.lower() in row["Category"].lower()
-        ]
+        filtered_items = knowledge_items
 
     st.markdown(
-        '<div class="section-heading">Knowledge Entries</div>',
-        unsafe_allow_html=True
+        f"**Displaying {len(filtered_items)} knowledge entries**"
     )
 
-    st.caption(f"{len(filtered_rows)} matching entries")
+    if filtered_items:
 
-    if filtered_rows:
+        for index, item in enumerate(filtered_items):
 
-        st.dataframe(
-            filtered_rows,
-            use_container_width=True,
-            hide_index=True,
-            height=420
-        )
+            with st.expander(
+                f"{index + 1}. {item['Category'][:100]}"
+            ):
+
+                st.write(item["Knowledge"])
 
     else:
 
@@ -547,31 +440,31 @@ elif page == "Knowledge Base":
 
     st.divider()
 
-    with st.expander("View Structured Knowledge Base JSON"):
-        st.json(kb_data)
+    st.markdown("### Raw Knowledge Base")
+
+    with st.expander("View Knowledge Base JSON"):
+
+        st.json(knowledge_base)
 
     with st.expander("View Extracted Document Data"):
+
         st.json(extracted_data)
 
-    if kb_data:
-
-        json_bytes = json.dumps(
-            kb_data,
+    st.download_button(
+        "Download Knowledge Base JSON",
+        data=json.dumps(
+            knowledge_base,
             indent=4,
             ensure_ascii=False
-        ).encode("utf-8")
-
-        st.download_button(
-            "Download Knowledge Base",
-            data=json_bytes,
-            file_name="knowledge_base.json",
-            mime="application/json"
-        )
+        ),
+        file_name="knowledge_base.json",
+        mime="application/json"
+    )
 
 
-# =====================================================
+# =========================================================
 # PAGE 3: SYSTEM EVALUATION
-# =====================================================
+# =========================================================
 
 elif page == "System Evaluation":
 
@@ -581,150 +474,254 @@ elif page == "System Evaluation":
     )
 
     st.markdown(
-        '<div class="sub-heading">Evaluate retrieval performance using predefined test cases.</div>',
+        '<div class="sub-heading">'
+        'Execute test cases and monitor the actual performance '
+        'of the question-answering system.'
+        '</div>',
         unsafe_allow_html=True
     )
 
-    test_cases = [
+    # Initialize actual test history
 
-        {
-            "question": "What are the eligibility criteria for University Examination?",
-            "keywords": ["attendance", "CE marks", "fees"]
-        },
+    if "test_history" not in st.session_state:
 
-        {
-            "question": "What information is provided in an Admission Ticket?",
-            "keywords": ["courses", "eligible", "examination"]
-        },
+        st.session_state.test_history = []
 
-        {
-            "question": "How can students download their Admission Ticket?",
-            "keywords": ["ERP System", "download", "Admission Ticket"]
-        },
+    st.markdown("### Execute a Test Case")
 
-        {
-            "question": "How do supplementary examination candidates register?",
-            "keywords": ["RUAS Portal", "prescribed fee"]
-        },
-
-        {
-            "question": "What should candidates produce in the examination room?",
-            "keywords": ["ID card", "Admission Ticket"]
-        }
-
-    ]
-
-    st.markdown(
-        '<div class="section-heading">Evaluation Setup</div>',
-        unsafe_allow_html=True
+    test_question = st.text_area(
+        "Test Question",
+        placeholder="Example: What are the eligibility criteria?",
+        key="evaluation_question"
     )
 
-    st.write(
-        f"Total predefined test cases: **{len(test_cases)}**"
+    expected_keywords = st.text_input(
+        "Expected Keywords (comma separated)",
+        placeholder="attendance, CE marks, fees",
+        key="evaluation_keywords"
     )
 
-    if st.button(
-        "Run Evaluation",
-        use_container_width=True
-    ):
+    col1, col2 = st.columns(2)
 
-        passed = 0
-        failed = 0
-        evaluation_results = []
+    with col1:
 
-        progress = st.progress(0)
+        run_test = st.button(
+            "Run Test",
+            use_container_width=True
+        )
 
-        for index, test in enumerate(test_cases):
+    with col2:
 
-            result, answer, source_page = get_question_results(
-                test["question"]
-            )
+        reset_tests = st.button(
+            "Reset Test History",
+            use_container_width=True
+        )
 
-            answer_text = answer.lower()
+    if reset_tests:
 
-            matched = [
-                keyword
-                for keyword in test["keywords"]
-                if keyword.lower() in answer_text
+        st.session_state.test_history = []
+        st.rerun()
+
+    if run_test:
+
+        if not test_question.strip():
+
+            st.warning("Please enter a test question.")
+
+        elif not expected_keywords.strip():
+
+            st.warning("Please enter expected keywords.")
+
+        else:
+
+            with st.spinner("Executing test..."):
+
+                results, answer, source_page = get_question_results(
+                    test_question.strip()
+                )
+
+            keywords = [
+                word.strip()
+                for word in expected_keywords.split(",")
+                if word.strip()
             ]
 
-            missing = [
-                keyword
-                for keyword in test["keywords"]
-                if keyword.lower() not in answer_text
+            answer_lower = answer.lower()
+
+            matched_keywords = [
+                word for word in keywords
+                if word.lower() in answer_lower
             ]
 
-            is_passed = (
-                len(missing) == 0 and result is not None
+            missing_keywords = [
+                word for word in keywords
+                if word.lower() not in answer_lower
+            ]
+
+            passed = (
+                results is not None
+                and len(missing_keywords) == 0
             )
 
-            if is_passed:
-                passed += 1
-                status = "PASS"
+            test_record = {
+
+                "Test ID": len(st.session_state.test_history) + 1,
+
+                "Question": test_question.strip(),
+
+                "Status": "PASS" if passed else "FAIL",
+
+                "Expected Keywords": ", ".join(keywords),
+
+                "Matched Keywords": ", ".join(matched_keywords),
+
+                "Missing Keywords": ", ".join(missing_keywords),
+
+                "Source Page": source_page,
+
+                "Answer": answer
+            }
+
+            st.session_state.test_history.append(test_record)
+
+            st.markdown("### Latest Test Result")
+
+            if passed:
+
+                st.success("PASS - All expected keywords were found.")
+
             else:
-                failed += 1
-                status = "FAIL"
 
-            evaluation_results.append({
-                "Test Case": index + 1,
-                "Question": test["question"],
-                "Status": status,
-                "Matched Keywords": ", ".join(matched),
-                "Missing Keywords": ", ".join(missing),
-                "Source Page": source_page
-            })
+                st.error("FAIL - One or more expected keywords were missing.")
 
-            progress.progress(
-                (index + 1) / len(test_cases)
+            st.write("**Retrieved Answer:**")
+            st.write(answer)
+
+            st.write(
+                "**Matched Keywords:**",
+                ", ".join(matched_keywords) or "None"
             )
 
-        total = len(test_cases)
+            st.write(
+                "**Missing Keywords:**",
+                ", ".join(missing_keywords) or "None"
+            )
 
-        pass_rate = (
-            passed / total * 100
-            if total else 0
-        )
+            st.write("**Source PDF Page:**", source_page)
 
-        st.divider()
+    # Actual evaluation summary
 
-        st.markdown(
-            '<div class="section-heading">Evaluation Summary</div>',
-            unsafe_allow_html=True
-        )
+    st.divider()
 
-        c1, c2, c3 = st.columns(3)
+    st.markdown("### Evaluation Summary")
 
-        c1.metric("Total Tests", total)
-        c2.metric("Passed", passed)
-        c3.metric("Failed", failed)
+    history = st.session_state.test_history
 
-        st.metric(
-            "Keyword Pass Rate",
-            f"{pass_rate:.2f}%"
-        )
+    total_tests = len(history)
 
-        st.progress(pass_rate / 100)
+    passed_tests = sum(
+        1 for test in history
+        if test["Status"] == "PASS"
+    )
 
-        st.markdown(
-            '<div class="section-heading">Test Results</div>',
-            unsafe_allow_html=True
-        )
+    failed_tests = total_tests - passed_tests
+
+    pass_rate = (
+        (passed_tests / total_tests) * 100
+        if total_tests > 0
+        else 0
+    )
+
+    col1, col2, col3, col4 = st.columns(4)
+
+    col1.metric("Total Tests", total_tests)
+
+    col2.metric("Passed Tests", passed_tests)
+
+    col3.metric("Failed Tests", failed_tests)
+
+    col4.metric("Pass Percentage", f"{pass_rate:.2f}%")
+
+    st.progress(
+        pass_rate / 100 if total_tests > 0 else 0
+    )
+
+    st.caption(
+        "The summary is calculated from the test cases actually "
+        "executed during the current Streamlit session."
+    )
+
+    # Test history
+
+    st.divider()
+
+    st.markdown("### Test History")
+
+    if history:
+
+        display_history = [
+            {
+                "Test ID": test["Test ID"],
+                "Question": test["Question"],
+                "Status": test["Status"],
+                "Matched Keywords": test["Matched Keywords"],
+                "Missing Keywords": test["Missing Keywords"],
+                "Source Page": test["Source Page"]
+            }
+            for test in history
+        ]
 
         st.dataframe(
-            evaluation_results,
+            pd.DataFrame(display_history),
             use_container_width=True,
             hide_index=True
         )
 
+        with st.expander("View Complete Test Details"):
+
+            for test in history:
+
+                st.markdown(
+                    f"### Test {test['Test ID']} - {test['Status']}"
+                )
+
+                st.write("**Question:**", test["Question"])
+
+                st.write("**Expected Keywords:**",
+                         test["Expected Keywords"])
+
+                st.write("**Answer:**", test["Answer"])
+
+                st.write("**Source Page:**", test["Source Page"])
+
+                st.divider()
+
+        # Download results
+
+        report_json = json.dumps(
+            history,
+            indent=4,
+            ensure_ascii=False
+        )
+
+        st.download_button(
+            "Download Evaluation Results",
+            data=report_json,
+            file_name="evaluation_results.json",
+            mime="application/json"
+        )
+
+    else:
+
         st.info(
-            "The displayed pass rate measures keyword matching, "
-            "not complete semantic accuracy."
+            "No tests executed yet. Enter a question above "
+            "and click Run Test."
         )
 
 
-# =====================================================
+# =========================================================
 # PAGE 4: DOCUMENT DETAILS
-# =====================================================
+# =========================================================
 
 elif page == "Document Details":
 
@@ -734,59 +731,88 @@ elif page == "Document Details":
     )
 
     st.markdown(
-        '<div class="sub-heading">Information about the source document used by DocuMind AI.</div>',
+        '<div class="sub-heading">'
+        'Information about the source document used by DocuMind AI.'
+        '</div>',
         unsafe_allow_html=True
     )
 
-    st.markdown("""
-    <div class="answer-card">
+    st.markdown("### Source Document")
 
-        <h3 style="color:#138A5B;">📄 MSRUAS Examination Regulations-2023</h3>
+    if DOCUMENT_PATH.exists():
 
-        <p><b>Document Type:</b> PDF</p>
+        st.success("Source document successfully located.")
 
-        <p><b>Version:</b> March 2023</p>
+        st.write("**Document Name:**")
+        st.write(DOCUMENT_PATH.name)
 
-        <p><b>Processing Library:</b> PyMuPDF</p>
+        st.write("**Document Type:** PDF")
 
-        <p><b>Knowledge Base Format:</b> JSON</p>
+        st.write("**Document Location:**")
+        st.code(str(DOCUMENT_PATH))
 
-        <p><b>Application Framework:</b> Streamlit</p>
+        st.write("**Document Size:**")
 
-        <p><b>Retrieval Method:</b> Keyword Matching and Rule-Based Retrieval</p>
+        size_mb = DOCUMENT_PATH.stat().st_size / (1024 * 1024)
 
-    </div>
-    """, unsafe_allow_html=True)
+        st.write(f"{size_mb:.2f} MB")
 
-    extracted_data = load_json_file(EXTRACTED_FILE)
+        with open(DOCUMENT_PATH, "rb") as pdf_file:
 
-    st.markdown(
-        '<div class="section-heading">Document Statistics</div>',
-        unsafe_allow_html=True
-    )
-
-    if isinstance(extracted_data, list):
-
-        st.metric(
-            "Extracted PDF Pages",
-            len(extracted_data)
-        )
+            st.download_button(
+                "Download Source PDF",
+                data=pdf_file,
+                file_name=DOCUMENT_PATH.name,
+                mime="application/pdf"
+            )
 
     else:
 
-        st.info("Extracted document information is not available.")
+        st.error(
+            "Source PDF not found. Check the documents folder."
+        )
 
+    st.divider()
 
-# =====================================================
-# FOOTER
-# =====================================================
+    st.markdown("### Project Information")
 
-st.divider()
+    st.write("**Project Name:** DocuMind AI")
 
-st.markdown("""
-<div class="footer">
-    <b>🧠 DocuMind AI</b><br>
-    Intelligent Document Question Answering System<br>
-    Developed using Python and Streamlit
-</div>
-""", unsafe_allow_html=True)
+    st.write(
+        "**Project Title:** AI-Based Document Question Answering System"
+    )
+
+    st.write("**Source Document:** MSRUAS Examination Regulations-2023")
+
+    st.write("**Programming Language:** Python")
+
+    st.write("**Document Processing:** PyMuPDF")
+
+    st.write("**User Interface:** Streamlit")
+
+    st.write("**Knowledge Storage:** JSON")
+
+    st.write(
+        "**Retrieval Method:** Keyword Matching and Rule-Based Retrieval"
+    )
+
+    st.divider()
+
+    st.markdown("### System Components")
+
+    components = [
+        "Document Processor",
+        "Knowledge Base Builder",
+        "Question Processor",
+        "Answer Generator",
+        "System Evaluation",
+        "Streamlit Web Interface"
+    ]
+
+    for component in components:
+
+        st.write(f"✓ {component}")
+
+    st.divider()
+
+    st.caption("DocuMind AI - Academic Project")
