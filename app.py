@@ -46,39 +46,45 @@ KNOWLEDGE_BASE_PATH = (
 st.markdown("""
 <style>
 
-/* Main background */
+/* MAIN APPLICATION */
 
 .stApp {
     background-color: #f5f7fa;
     color: #17212b;
 }
 
-/* Sidebar */
+/* SIDEBAR */
 
 [data-testid="stSidebar"] {
-    background-color: #17212b;
+    background-color: #17212b !important;
 }
 
-[data-testid="stSidebar"] * {
-    color: #ffffff;
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p,
+[data-testid="stSidebar"] label,
+[data-testid="stSidebar"] span {
+    color: #e2e8f0 !important;
 }
 
-/* Main headings */
+[data-testid="stSidebar"] h1,
+[data-testid="stSidebar"] h2,
+[data-testid="stSidebar"] h3 {
+    color: #ffffff !important;
+}
+
+/* MAIN HEADINGS */
 
 .main-heading {
     font-size: 32px;
     font-weight: 750;
-    color: #17212b;
+    color: #17212b !important;
     margin-bottom: 5px;
 }
 
 .sub-heading {
     font-size: 15px;
-    color: #64748b;
+    color: #64748b !important;
     margin-bottom: 25px;
 }
-
-/* Section headings */
 
 .stApp h1,
 .stApp h2,
@@ -86,7 +92,7 @@ st.markdown("""
     color: #17212b !important;
 }
 
-/* General text */
+/* GENERAL TEXT */
 
 .stApp p,
 .stApp label,
@@ -94,7 +100,7 @@ st.markdown("""
     color: #334155;
 }
 
-/* Metric cards */
+/* METRIC CARDS */
 
 div[data-testid="stMetric"] {
     background-color: #ffffff !important;
@@ -112,7 +118,7 @@ div[data-testid="stMetric"] [data-testid="stMetricValue"] {
     color: #17212b !important;
 }
 
-/* Input fields */
+/* TEXT INPUT */
 
 .stTextInput label,
 .stTextArea label,
@@ -128,29 +134,62 @@ div[data-testid="stMetric"] [data-testid="stMetricValue"] {
     border-radius: 7px;
 }
 
-/* Select boxes */
-
-.stSelectbox div[data-baseweb="select"] {
-    background-color: #ffffff;
-}
-
-/* Buttons */
+/* BUTTONS */
 
 div.stButton > button {
-    background-color: #087f5b;
+    background-color: #087f5b !important;
     color: #ffffff !important;
-    border: none;
+    border: none !important;
     border-radius: 7px;
     padding: 10px 18px;
     font-weight: 600;
 }
 
-div.stButton > button:hover {
-    background-color: #066b4d;
+div.stButton > button p {
     color: #ffffff !important;
 }
 
-/* Expanders */
+div.stButton > button:hover {
+    background-color: #066b4d !important;
+}
+
+/* SUCCESS MESSAGES */
+
+div[data-testid="stAlert"][kind="success"] {
+    background-color: #dcfce7 !important;
+    border: 1px solid #86efac !important;
+}
+
+div[data-testid="stAlert"][kind="success"] p,
+div[data-testid="stAlert"][kind="success"] span {
+    color: #166534 !important;
+}
+
+/* INFORMATION MESSAGES */
+
+div[data-testid="stAlert"][kind="info"] {
+    background-color: #dbeafe !important;
+    border: 1px solid #93c5fd !important;
+}
+
+div[data-testid="stAlert"][kind="info"] p,
+div[data-testid="stAlert"][kind="info"] span {
+    color: #1e40af !important;
+}
+
+/* WARNING MESSAGES */
+
+div[data-testid="stAlert"][kind="warning"] p {
+    color: #92400e !important;
+}
+
+/* ERROR MESSAGES */
+
+div[data-testid="stAlert"][kind="error"] p {
+    color: #991b1b !important;
+}
+
+/* EXPANDERS */
 
 div[data-testid="stExpander"] {
     background-color: #ffffff !important;
@@ -163,16 +202,27 @@ div[data-testid="stExpander"] summary p {
     color: #17212b !important;
 }
 
-/* Dataframes */
+/* SOURCE PAGE */
 
-div[data-testid="stDataFrame"] {
-    background-color: #ffffff;
+.source-info {
+    background-color: #e0f2fe;
+    color: #075985;
+    padding: 14px 18px;
+    border-radius: 8px;
+    font-weight: 600;
+    margin-top: 15px;
 }
 
-/* Divider */
+/* DIVIDERS */
 
 hr {
     border-color: #dbe2ea;
+}
+
+/* DATAFRAME */
+
+div[data-testid="stDataFrame"] {
+    background-color: #ffffff;
 }
 
 </style>
@@ -204,7 +254,7 @@ extracted_data = load_json(EXTRACTED_DATA_PATH)
 
 
 # =========================================================
-# 5. KNOWLEDGE BASE PROCESSING
+# 5. KNOWLEDGE BASE RECORDS
 # =========================================================
 
 def get_knowledge_records(data):
@@ -231,25 +281,24 @@ def get_knowledge_records(data):
 
                 if isinstance(item, dict):
 
+                    topic = (
+                        item.get("topic")
+                        or item.get("name")
+                        or item.get("subject")
+                        or f"{category.title()} {index + 1}"
+                    )
+
                     records.append({
                         "Category": category.title(),
                         "Record ID": item.get(
                             "id",
                             f"{category}_{index + 1}"
                         ),
-                        "Topic": item.get(
-                            "topic",
-                            item.get(
-                                "name",
-                                item.get(
-                                    "subject",
-                                    f"{category.title()} {index + 1}"
-                                )
-                            )
-                        ),
+                        "Topic": str(topic),
                         "Knowledge": json.dumps(
                             item,
-                            ensure_ascii=False
+                            ensure_ascii=False,
+                            indent=2
                         )
                     })
 
@@ -262,7 +311,8 @@ def get_knowledge_records(data):
                         "Knowledge": str(item)
                     })
 
-    # Fallback for a different JSON structure
+    # Fallback for other JSON structures
+
     if not records:
 
         def extract_records(obj, path="Knowledge"):
@@ -278,7 +328,7 @@ def get_knowledge_records(data):
                             f"{path} / {key}"
                         )
 
-                    else:
+                    elif value is not None:
 
                         records.append({
                             "Category": path,
@@ -416,6 +466,7 @@ def load_sample_question():
     selected = st.session_state.sample_question
 
     if selected != "Select a question":
+
         st.session_state.main_question = selected
 
 
@@ -526,8 +577,11 @@ if page == "Question Answering":
 
                 st.markdown(answer)
 
-                st.info(
-                    f"Source PDF Page: {source_page}"
+                st.markdown(
+                    f'<div class="source-info">'
+                    f'Source PDF Page: {source_page}'
+                    f'</div>',
+                    unsafe_allow_html=True
                 )
 
                 with st.expander("View Retrieval Details"):
@@ -573,7 +627,7 @@ if page == "Question Answering":
 
 
 # =========================================================
-# PAGE 2: KNOWLEDGE BASE EXPLORER
+# PAGE 2: KNOWLEDGE BASE
 # =========================================================
 
 elif page == "Knowledge Base":
@@ -590,7 +644,7 @@ elif page == "Knowledge Base":
         unsafe_allow_html=True
     )
 
-    # Metrics
+    # METRICS
 
     col1, col2, col3 = st.columns(3)
 
@@ -613,7 +667,7 @@ elif page == "Knowledge Base":
 
     st.divider()
 
-    # Category summary
+    # CATEGORY SUMMARY
 
     st.markdown("### Knowledge Categories")
 
@@ -643,7 +697,7 @@ elif page == "Knowledge Base":
 
     st.divider()
 
-    # Search
+    # SEARCH
 
     st.markdown("### Search Knowledge")
 
@@ -687,7 +741,7 @@ elif page == "Knowledge Base":
         f"Displaying {len(filtered_records)} knowledge records"
     )
 
-    # Display records
+    # DISPLAY KNOWLEDGE
 
     if filtered_records:
 
@@ -714,8 +768,6 @@ elif page == "Knowledge Base":
         st.info("No matching knowledge records found.")
 
     st.divider()
-
-    # Raw JSON
 
     with st.expander("View Complete Knowledge Base JSON"):
 
@@ -883,7 +935,7 @@ elif page == "System Evaluation":
 
             st.write("**Source PDF Page:**", source_page)
 
-    # Evaluation metrics
+    # EVALUATION SUMMARY
 
     st.divider()
 
@@ -924,12 +976,12 @@ elif page == "System Evaluation":
     )
 
     st.caption(
-        "Counts are based on test cases actually executed "
-        "during the current Streamlit session. PASS/FAIL is "
-        "determined using expected keyword matching."
+        "Counts are based on tests actually executed during "
+        "the current Streamlit session. PASS/FAIL is based "
+        "on expected keyword matching."
     )
 
-    # Test history
+    # TEST HISTORY
 
     st.divider()
 
@@ -963,10 +1015,7 @@ elif page == "System Evaluation":
                     f"### Test {test['Test ID']} - {test['Status']}"
                 )
 
-                st.write(
-                    "**Question:**",
-                    test["Question"]
-                )
+                st.write("**Question:**", test["Question"])
 
                 st.write(
                     "**Expected Keywords:**",
@@ -983,10 +1032,7 @@ elif page == "System Evaluation":
                     test["Missing Keywords"]
                 )
 
-                st.write(
-                    "**Answer:**",
-                    test["Answer"]
-                )
+                st.write("**Answer:**", test["Answer"])
 
                 st.write(
                     "**Source Page:**",
