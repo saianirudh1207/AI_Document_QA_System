@@ -2,8 +2,8 @@
 import json
 from pathlib import Path
 
-import streamlit as st
 import pandas as pd
+import streamlit as st
 
 from question_processor import process_question
 
@@ -40,24 +40,30 @@ KNOWLEDGE_BASE_PATH = (
 
 
 # =========================================================
-# 3. PROFESSIONAL ENTERPRISE DESIGN
+# 3. PROFESSIONAL ENTERPRISE CSS
 # =========================================================
 
 st.markdown("""
 <style>
 
+/* Main background */
+
 .stApp {
     background-color: #f5f7fa;
-    color: #1f2937;
+    color: #17212b;
 }
+
+/* Sidebar */
 
 [data-testid="stSidebar"] {
     background-color: #17212b;
 }
 
 [data-testid="stSidebar"] * {
-    color: white;
+    color: #ffffff;
 }
+
+/* Main headings */
 
 .main-heading {
     font-size: 32px;
@@ -72,9 +78,67 @@ st.markdown("""
     margin-bottom: 25px;
 }
 
+/* Section headings */
+
+.stApp h1,
+.stApp h2,
+.stApp h3 {
+    color: #17212b !important;
+}
+
+/* General text */
+
+.stApp p,
+.stApp label,
+.stApp li {
+    color: #334155;
+}
+
+/* Metric cards */
+
+div[data-testid="stMetric"] {
+    background-color: #ffffff !important;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 18px;
+}
+
+div[data-testid="stMetric"] label,
+div[data-testid="stMetric"] label p {
+    color: #475569 !important;
+}
+
+div[data-testid="stMetric"] [data-testid="stMetricValue"] {
+    color: #17212b !important;
+}
+
+/* Input fields */
+
+.stTextInput label,
+.stTextArea label,
+.stSelectbox label {
+    color: #334155 !important;
+}
+
+.stTextInput input,
+.stTextArea textarea {
+    background-color: #ffffff !important;
+    color: #17212b !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 7px;
+}
+
+/* Select boxes */
+
+.stSelectbox div[data-baseweb="select"] {
+    background-color: #ffffff;
+}
+
+/* Buttons */
+
 div.stButton > button {
     background-color: #087f5b;
-    color: white;
+    color: #ffffff !important;
     border: none;
     border-radius: 7px;
     padding: 10px 18px;
@@ -83,19 +147,32 @@ div.stButton > button {
 
 div.stButton > button:hover {
     background-color: #066b4d;
-    color: white;
+    color: #ffffff !important;
 }
 
-div[data-testid="stMetric"] {
-    background-color: white;
-    padding: 18px;
-    border-radius: 10px;
-    border: 1px solid #e5e7eb;
-}
+/* Expanders */
 
 div[data-testid="stExpander"] {
-    background-color: white;
+    background-color: #ffffff !important;
+    border: 1px solid #e2e8f0;
     border-radius: 8px;
+}
+
+div[data-testid="stExpander"] summary,
+div[data-testid="stExpander"] summary p {
+    color: #17212b !important;
+}
+
+/* Dataframes */
+
+div[data-testid="stDataFrame"] {
+    background-color: #ffffff;
+}
+
+/* Divider */
+
+hr {
+    border-color: #dbe2ea;
 }
 
 </style>
@@ -121,48 +198,123 @@ def load_json(file_path):
         return {}
 
 
-def count_items(data):
+knowledge_base = load_json(KNOWLEDGE_BASE_PATH)
 
-    if isinstance(data, (list, dict)):
-        return len(data)
-
-    return 0
-
-
-def collect_text(data, path=""):
-
-    items = []
-
-    if isinstance(data, dict):
-
-        for key, value in data.items():
-
-            new_path = (
-                f"{path} / {key}" if path else str(key)
-            )
-
-            items.extend(collect_text(value, new_path))
-
-    elif isinstance(data, list):
-
-        for index, value in enumerate(data):
-
-            new_path = f"{path} / Item {index + 1}"
-
-            items.extend(collect_text(value, new_path))
-
-    else:
-
-        items.append({
-            "Category": path,
-            "Knowledge": str(data)
-        })
-
-    return items
+extracted_data = load_json(EXTRACTED_DATA_PATH)
 
 
 # =========================================================
-# 5. QUESTION PROCESSING
+# 5. KNOWLEDGE BASE PROCESSING
+# =========================================================
+
+def get_knowledge_records(data):
+
+    records = []
+
+    if not isinstance(data, dict):
+        return records
+
+    categories = [
+        "facts",
+        "entities",
+        "relationships",
+        "rules"
+    ]
+
+    for category in categories:
+
+        category_data = data.get(category, [])
+
+        if isinstance(category_data, list):
+
+            for index, item in enumerate(category_data):
+
+                if isinstance(item, dict):
+
+                    records.append({
+                        "Category": category.title(),
+                        "Record ID": item.get(
+                            "id",
+                            f"{category}_{index + 1}"
+                        ),
+                        "Topic": item.get(
+                            "topic",
+                            item.get(
+                                "name",
+                                item.get(
+                                    "subject",
+                                    f"{category.title()} {index + 1}"
+                                )
+                            )
+                        ),
+                        "Knowledge": json.dumps(
+                            item,
+                            ensure_ascii=False
+                        )
+                    })
+
+                else:
+
+                    records.append({
+                        "Category": category.title(),
+                        "Record ID": f"{category}_{index + 1}",
+                        "Topic": f"{category.title()} {index + 1}",
+                        "Knowledge": str(item)
+                    })
+
+    # Fallback for a different JSON structure
+    if not records:
+
+        def extract_records(obj, path="Knowledge"):
+
+            if isinstance(obj, dict):
+
+                for key, value in obj.items():
+
+                    if isinstance(value, (dict, list)):
+
+                        extract_records(
+                            value,
+                            f"{path} / {key}"
+                        )
+
+                    else:
+
+                        records.append({
+                            "Category": path,
+                            "Record ID": str(len(records) + 1),
+                            "Topic": str(key),
+                            "Knowledge": str(value)
+                        })
+
+            elif isinstance(obj, list):
+
+                for index, item in enumerate(obj):
+
+                    extract_records(
+                        item,
+                        f"{path} / Item {index + 1}"
+                    )
+
+            elif obj is not None:
+
+                records.append({
+                    "Category": path,
+                    "Record ID": str(len(records) + 1),
+                    "Topic": path,
+                    "Knowledge": str(obj)
+                })
+
+        extract_records(data)
+
+    return records
+
+
+knowledge_records = get_knowledge_records(knowledge_base)
+
+
+# =========================================================
+# 6. QUESTION PROCESSING
 # =========================================================
 
 def get_question_results(question):
@@ -235,15 +387,6 @@ def get_question_results(question):
 
 
 # =========================================================
-# 6. LOAD PROJECT DATA
-# =========================================================
-
-extracted_data = load_json(EXTRACTED_DATA_PATH)
-
-knowledge_base = load_json(KNOWLEDGE_BASE_PATH)
-
-
-# =========================================================
 # 7. SESSION STATE
 # =========================================================
 
@@ -255,17 +398,8 @@ if "main_question" not in st.session_state:
 
 
 # =========================================================
-# 8. SAMPLE QUESTION CALLBACK
+# 8. SAMPLE QUESTIONS
 # =========================================================
-
-def load_sample_question():
-
-    selected = st.session_state.sample_question
-
-    if selected != "Select a question":
-
-        st.session_state.main_question = selected
-
 
 SAMPLE_QUESTIONS = [
     "Select a question",
@@ -275,6 +409,14 @@ SAMPLE_QUESTIONS = [
     "What should students produce in the examination room?",
     "How do supplementary examination candidates register?"
 ]
+
+
+def load_sample_question():
+
+    selected = st.session_state.sample_question
+
+    if selected != "Select a question":
+        st.session_state.main_question = selected
 
 
 # =========================================================
@@ -346,10 +488,6 @@ if page == "Question Answering":
 
     st.markdown("### Ask Your Question")
 
-    # IMPORTANT:
-    # The selectbox callback is declared before the text area.
-    # This allows the callback to update main_question safely.
-
     st.selectbox(
         "Choose a sample question",
         SAMPLE_QUESTIONS,
@@ -405,7 +543,10 @@ if page == "Question Answering":
                             st.write(
                                 item.get(
                                     "answer",
-                                    item.get("content", item.get("text", ""))
+                                    item.get(
+                                        "content",
+                                        item.get("text", "")
+                                    )
                                 )
                             )
 
@@ -413,7 +554,10 @@ if page == "Question Answering":
                                 "Source Page:",
                                 item.get(
                                     "page",
-                                    item.get("page_number", "Not available")
+                                    item.get(
+                                        "page_number",
+                                        "Not available"
+                                    )
                                 )
                             )
 
@@ -429,7 +573,7 @@ if page == "Question Answering":
 
 
 # =========================================================
-# PAGE 2: KNOWLEDGE BASE
+# PAGE 2: KNOWLEDGE BASE EXPLORER
 # =========================================================
 
 elif page == "Knowledge Base":
@@ -446,16 +590,20 @@ elif page == "Knowledge Base":
         unsafe_allow_html=True
     )
 
+    # Metrics
+
     col1, col2, col3 = st.columns(3)
 
     col1.metric(
-        "Knowledge Base Entries",
-        count_items(knowledge_base)
+        "Knowledge Records",
+        len(knowledge_records)
     )
 
     col2.metric(
         "Extracted Pages",
-        count_items(extracted_data)
+        len(extracted_data)
+        if isinstance(extracted_data, (list, dict))
+        else 0
     )
 
     col3.metric(
@@ -465,6 +613,38 @@ elif page == "Knowledge Base":
 
     st.divider()
 
+    # Category summary
+
+    st.markdown("### Knowledge Categories")
+
+    category_counts = {}
+
+    for record in knowledge_records:
+
+        category = record["Category"]
+
+        category_counts[category] = (
+            category_counts.get(category, 0) + 1
+        )
+
+    if category_counts:
+
+        category_columns = st.columns(
+            min(len(category_counts), 4)
+        )
+
+        for index, (category, count) in enumerate(
+            category_counts.items()
+        ):
+
+            with category_columns[index % len(category_columns)]:
+
+                st.metric(category, count)
+
+    st.divider()
+
+    # Search
+
     st.markdown("### Search Knowledge")
 
     search_text = st.text_input(
@@ -472,42 +652,72 @@ elif page == "Knowledge Base":
         placeholder="Enter a keyword..."
     )
 
-    knowledge_items = collect_text(knowledge_base)
+    category_options = [
+        "All Categories"
+    ] + list(category_counts.keys())
+
+    selected_category = st.selectbox(
+        "Filter by category",
+        category_options
+    )
+
+    filtered_records = knowledge_records
+
+    if selected_category != "All Categories":
+
+        filtered_records = [
+            record for record in filtered_records
+            if record["Category"] == selected_category
+        ]
 
     if search_text:
 
-        filtered_items = [
-            item for item in knowledge_items
+        filtered_records = [
+            record for record in filtered_records
             if search_text.lower() in (
-                item["Category"] + " " + item["Knowledge"]
+                record["Category"]
+                + " "
+                + record["Topic"]
+                + " "
+                + record["Knowledge"]
             ).lower()
         ]
 
-    else:
-
-        filtered_items = knowledge_items
-
     st.write(
-        f"Displaying {len(filtered_items)} knowledge entries"
+        f"Displaying {len(filtered_records)} knowledge records"
     )
 
-    if filtered_items:
+    # Display records
 
-        for index, item in enumerate(filtered_items):
+    if filtered_records:
+
+        for index, record in enumerate(filtered_records):
 
             with st.expander(
-                f"{index + 1}. {item['Category'][:100]}"
+                f"{index + 1}. {record['Topic']} "
+                f"({record['Category']})"
             ):
 
-                st.write(item["Knowledge"])
+                st.write("**Record ID:**", record["Record ID"])
+
+                st.write("**Category:**", record["Category"])
+
+                st.write("**Knowledge:**")
+
+                st.code(
+                    record["Knowledge"],
+                    language="json"
+                )
 
     else:
 
-        st.info("No matching knowledge entries found.")
+        st.info("No matching knowledge records found.")
 
     st.divider()
 
-    with st.expander("View Knowledge Base JSON"):
+    # Raw JSON
+
+    with st.expander("View Complete Knowledge Base JSON"):
 
         st.json(knowledge_base)
 
@@ -658,6 +868,7 @@ elif page == "System Evaluation":
                 )
 
             st.write("**Retrieved Answer:**")
+
             st.write(answer)
 
             st.write(
@@ -672,9 +883,7 @@ elif page == "System Evaluation":
 
             st.write("**Source PDF Page:**", source_page)
 
-    # -----------------------------------------------------
-    # DYNAMIC EVALUATION SUMMARY
-    # -----------------------------------------------------
+    # Evaluation metrics
 
     st.divider()
 
@@ -716,12 +925,11 @@ elif page == "System Evaluation":
 
     st.caption(
         "Counts are based on test cases actually executed "
-        "during the current Streamlit session."
+        "during the current Streamlit session. PASS/FAIL is "
+        "determined using expected keyword matching."
     )
 
-    # -----------------------------------------------------
-    # TEST HISTORY
-    # -----------------------------------------------------
+    # Test history
 
     st.divider()
 
@@ -831,11 +1039,13 @@ elif page == "Document Details":
         st.success("Source document successfully located.")
 
         st.write("**Document Name:**")
+
         st.write(DOCUMENT_PATH.name)
 
         st.write("**Document Type:** PDF")
 
         st.write("**Document Location:**")
+
         st.code(str(DOCUMENT_PATH))
 
         size_mb = (
